@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pyro4K — Tile Safe Upscaler (No AI, No WebGL)</title>
+<style>
+body{
+  margin:0;
+  padding:0;
+  font-family:sans-serif;
+  background:#111;
+  color:#fff;
+  display:flex;
+  flex-direction:column;
+  align-items:center;
+  justify-content:flex-start;
+}
+h1{
+  margin:20px;
+  color:#00ffe5;
+  text-align:center;
+}
+.uploader{
+  margin:20px;
+  text-align:center;
+}
+input[type=file]{margin-top:10px;}
+button, a.download-link{
+  margin-top:10px;
+  padding:10px 15px;
+  border:none;
+  border-radius:10px;
+  background:linear-gradient(90deg,#00ffe5,#0077ff);
+  color:#000;
+  font-weight:700;
+  cursor:pointer;
+  text-decoration:none;
+  display:inline-block;
+  text-align:center;
+}
+button:disabled{opacity:0.5;cursor:not-allowed;}
+canvas{
+  margin-top:20px;
+  border:2px solid #00ffe5;
+  border-radius:10px;
+  max-width:90%;
+}
+.status{
+  margin-top:10px;
+  font-size:14px;
+  color:#ffd580;
+}
+</style>
+</head>
+<body>
+
+<h1>🔥 Pyro4K — Image Upscaler 🔥</h1>
+<div class="uploader">
+  <p>Upload image → 4× upscale</p>
+  <input id="fileInput" type="file" accept="image/*"><br>
+  <button id="upscaleBtn" disabled>Upscale ×4</button>
+</div>
+
+<canvas id="canvas"></canvas>
+<br>
+<a id="downloadBtn" class="download-link" download="pyro4k_upscaled.png" style="display:none;">⬇ Download 4× Image</a>
+<p class="status" id="status">Status: Waiting for upload...</p>
+
+<script>
+const fileInput = document.getElementById("fileInput");
+const upscaleBtn = document.getElementById("upscaleBtn");
+const canvas = document.getElementById("canvas");
+const statusEl = document.getElementById("status");
+const downloadBtn = document.getElementById("downloadBtn");
+
+function setStatus(msg){ statusEl.textContent = "Status: " + msg; }
+
+// Enable upscale button when a file is selected
+fileInput.addEventListener("change", ()=>{
+  if(fileInput.files.length>0){
+    upscaleBtn.disabled = false;
+    setStatus("File selected. Ready to upscale.");
+  } else {
+    upscaleBtn.disabled = true;
+  }
+});
+
+// Function to upscale a single tile using Canvas 2D
+function upscaleTileCanvas(tileCanvas){
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = tileCanvas.width * 4;
+  outCanvas.height = tileCanvas.height * 4;
+  const ctx = outCanvas.getContext('2d');
+  ctx.imageSmoothingEnabled = true;
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(tileCanvas, 0, 0, outCanvas.width, outCanvas.height);
+  return outCanvas;
+}
+</script><script>
+upscaleBtn.addEventListener("click", async () => {
+  const file = fileInput.files[0];
+  if(!file){ alert("Please upload an image."); return; }
+  if(file.size > 25*1024*1024){ alert("File exceeds 25MB!"); return; }
+
+  upscaleBtn.disabled = true;
+  setStatus("Decoding image...");
+
+  const img = new Image();
+  img.src = URL.createObjectURL(file);
+  await img.decode();
+
+  setStatus("Upscaling in tiles...");
+  const tileSize = 256;
+  const hTiles = Math.ceil(img.height / tileSize);
+  const wTiles = Math.ceil(img.width / tileSize);
+
+  const finalCanvas = document.createElement('canvas');
+  finalCanvas.width = img.width * 4;
+  finalCanvas.height = img.height * 4;
+  const fCtx = finalCanvas.getContext('2d');
+
+  for(let y=0; y<hTiles; y++){
+    for(let x=0; x<wTiles; x++){
+      const tileCanvas = document.createElement('canvas');
+      const tCtx = tileCanvas.getContext('2d');
+      const tw = (x < wTiles-1) ? tileSize : img.width - x*tileSize;
+      const th = (y < hTiles-1) ? tileSize : img.height - y*tileSize;
+      tileCanvas.width = tw;
+      tileCanvas.height = th;
+      tCtx.drawImage(img, x*tileSize, y*tileSize, tw, th, 0, 0, tw, th);
+
+      const progress = ((y*wTiles + x + 1) / (hTiles*wTiles) * 100).toFixed(1);
+      setStatus(`Upscaling tiles: ${progress}%`);
+
+      const upTile = upscaleTileCanvas(tileCanvas);
+      fCtx.drawImage(upTile, x*tileSize*4, y*tileSize*4);
+    }
+  }
+
+  // Draw final upscaled image on main canvas
+  canvas.width = finalCanvas.width;
+  canvas.height = finalCanvas.height;
+  const ctx = canvas.getContext('2d');
+  ctx.drawImage(finalCanvas, 0, 0);
+
+  // Prepare working download link
+  canvas.toBlob(blob => {
+    const url = URL.createObjectURL(blob);
+    downloadBtn.href = url;
+    downloadBtn.style.display = "inline-block";
+    setStatus("Done! Click Download to save.");
+    upscaleBtn.disabled = false;
+  }, "image/png");
+});
+</script>
+</body>
+</html>
